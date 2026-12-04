@@ -86,7 +86,7 @@ npm run test:e2e
 ```
 
 The browser suite serves the production build locally and mocks JSON/tile responses. Automated accessibility checks supplement, but do not replace, a manual assistive-technology review.
-The `Validate dashboard` workflow runs service tests and production browser checks on pull requests and pushes to `main`.
+The `Validate dashboard` workflow runs service tests and production browser checks on pull requests and pushes to `main`. The `Deploy to Production` workflow starts only after `Validate dashboard` has succeeded for a push to `main`, and it deploys exactly the validated commit. A manual `workflow_dispatch` run skips that gate and should be used only to re-deploy a commit that has already passed validation.
 
 ## Interactive dashboard
 
