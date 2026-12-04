@@ -149,14 +149,16 @@ export default function PlannerApp() {
   const { commit, navigate, undo, redo } = plannerStore.getState();
 
   useEffect(() => {
-    void plannerStore.getState().init();
     if (!import.meta.env.PROD) {
+      void plannerStore.getState().init();
       setAuthLoading(false);
       return;
     }
-    authService.getSession().then((session) => {
-      plannerStore.getState().setCsrfToken(session.csrfToken);
+    // The shared plan is loaded only for a signed-in Writer or Admin; the server refuses anonymous reads.
+    authService.getSession().then(async (session) => {
       setAuthSession(session);
+      if (session.role) await plannerStore.getState().init();
+      plannerStore.getState().setCsrfToken(session.csrfToken);
     }).catch((cause: unknown) => {
       setAuthError(cause instanceof Error ? cause.message : 'Kirjautumistietoja ei voitu ladata.');
     }).finally(() => setAuthLoading(false));
@@ -384,6 +386,8 @@ export default function PlannerApp() {
       setLoginPassword('');
       setAuthOpen(false);
       setViewScenarioId(null);
+      await plannerStore.getState().init();
+      plannerStore.getState().setCsrfToken(session.csrfToken);
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : 'Kirjautuminen epäonnistui.');
     }
@@ -392,12 +396,15 @@ export default function PlannerApp() {
     setAuthError('');
     setAuthMessage('');
     try {
+      // Save pending changes while the session is still valid.
+      await plannerStore.getState().flush();
       const session = await authService.logout(authSession.csrfToken);
+      // Forget the plan so that it is not left visible or in memory after signing out.
+      plannerStore.getState().reset();
       refreshSession(session);
       setViewScenarioId(null);
       setAdminOpen(false);
       setPasswordForms({ writer: { current: '', next: '', confirmation: '' }, admin: { current: '', next: '', confirmation: '' } });
-      if (remoteMode) await plannerStore.getState().reloadRemote();
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : 'Uloskirjautuminen epäonnistui.');
     }
@@ -412,13 +419,15 @@ export default function PlannerApp() {
       return;
     }
     try {
+      await plannerStore.getState().flush();
       const session = await authService.changePassword(account, form.current, form.next, authSession.csrfToken);
+      // Changing a password signs everyone out, so the plan is forgotten like on sign-out.
+      plannerStore.getState().reset();
       refreshSession(session);
       setPasswordForms({ writer: { current: '', next: '', confirmation: '' }, admin: { current: '', next: '', confirmation: '' } });
       setAdminOpen(false);
       setAuthOpen(false);
       setAuthMessage('Salasana vaihdettiin. Kaikki istunnot mitätöitiin; kirjaudu uudelleen.');
-      if (remoteMode) await plannerStore.getState().reloadRemote();
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : 'Salasanan vaihtaminen epäonnistui.');
     }
@@ -447,6 +456,8 @@ export default function PlannerApp() {
   const lastUndo = history.past[history.past.length - 1]?.label;
   const nextRedo = history.future[0]?.label;
   const loading = !error && (!ready || !dataset || !clubs || !analysis || (remoteMode && Boolean(loadError)));
+  // In production, plans are shown only after signing in as Writer or Admin.
+  const signedOut = import.meta.env.PROD && !authLoading && !authSession.role;
 
   return (
     <div className="planner-shell">
@@ -454,12 +465,12 @@ export default function PlannerApp() {
         <a className="planner-back" href="#/" title="Takaisin seurakarttaan"><ArrowLeft size={16} aria-hidden="true" /> Seurakartta</a>
         <a className="planner-back" href="#/datalahteet">Sovellus ja datalähteet</a>
         <div className="planner-brand"><span className="brand-mark"><span /></span><div><h1>ALUESUUNNITTELU</h1><small>SUOMEN FRISBEEGOLFLIITTO</small></div></div>
-        <label className="scenario-switch">
+        {!signedOut && <label className="scenario-switch">
           <span>Skenaario</span>
           <select aria-label="Skenaario" value={scenario.id} onChange={(event) => selectScenario(event.target.value)}>
             {displayedDocument.scenarios.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-        </label>
+        </label>}
         {canWrite && <div className="history-buttons">
           <button type="button" className="icon-button" onClick={undo} disabled={!lastUndo} aria-label={lastUndo ? `Kumoa: ${lastUndo}` : 'Kumoa'} title={lastUndo ? `Kumoa: ${lastUndo} (Ctrl+Z)` : 'Ei kumottavaa'}><Undo2 size={17} /></button>
           <button type="button" className="icon-button" onClick={redo} disabled={!nextRedo} aria-label={nextRedo ? `Tee uudelleen: ${nextRedo}` : 'Tee uudelleen'} title={nextRedo ? `Tee uudelleen: ${nextRedo} (Ctrl+Y)` : 'Ei uudelleen tehtävää'}><Redo2 size={17} /></button>
@@ -467,7 +478,7 @@ export default function PlannerApp() {
         </div>}
         {canWrite
           ? <SaveIndicator status={saveStatus} storage={storageKind} lastSavedAt={lastSavedAt} />
-          : <span className="save-indicator">Vain luku</span>}
+          : !signedOut && <span className="save-indicator">Vain luku</span>}
         {import.meta.env.PROD && authSession.role === 'admin' && <button type="button" className={`auth-control${adminOpen ? ' active' : ''}`} onClick={() => { setAdminOpen((value) => !value); setAuthOpen(false); }} aria-expanded={adminOpen}><Shield size={15} /> Admin</button>}
         {import.meta.env.PROD && authSession.role ? (
           <button type="button" className="auth-control" onClick={() => void logout()}><LogOut size={15} /> Kirjaudu ulos ({authSession.role === 'admin' ? 'Admin' : 'Kirjoittaja'})</button>
@@ -511,6 +522,13 @@ export default function PlannerApp() {
           {authSession.role && !adminOpen && <p className="hint">Kirjautunut: {authSession.role === 'admin' ? 'Admin' : 'Kirjoittaja'}.</p>}
         </section>
       )}
+      {signedOut ? (
+        <section className="planner-card planner-sign-in-required" aria-labelledby="planner-sign-in-title">
+          <h2 id="planner-sign-in-title" className="card-title">Aluesuunnittelu edellyttää kirjautumista</h2>
+          <p>Aluesuunnitelmat, skenaariot ja varmuuskopiot näkyvät vain Kirjoittaja- ja Admin-tunnuksilla kirjautuneille. Kirjaudu yläpalkin Kirjaudu-painikkeella.</p>
+          {authError && !authOpen && <p className="field-error" role="alert">{authError}</p>}
+        </section>
+      ) : <>
       <nav className="planner-tabs" aria-label="Aluesuunnittelun näkymät">
         {VIEWS.filter((item) => !ADMIN_VIEWS.includes(item.id) || canAccessAdminViews).map((item) => (
           <button key={item.id} type="button" className={view === item.id ? 'active' : ''} aria-current={view === item.id ? 'page' : undefined} onClick={() => selectView(item.id)}>
@@ -645,6 +663,7 @@ export default function PlannerApp() {
           {view === 'data' && canAccessAdminViews && <><DataManager onExport={onExport} onImport={onImport} knownCodes={new Set(dataset.byCode.keys())} readOnly={!canWrite} /><CompetitionAnalytics geography={dataset.municipalities} title="Raporttien kilpailutilastot" /><PopulationExplorer municipalities={dataset.municipalities} /></>}
         </main>
       )}
+      </>}
       <footer className="planner-footer">Kuntarajat © Tilastokeskus, kunta1000k 2025 (CC BY 4.0) · Taustakartta © OpenStreetMap · {remoteMode ? 'Suunnitelmat tallentuvat yhteisesti palvelimelle' : 'Suunnitelmat tallentuvat tähän selaimeen'} ({storageKind ?? '…'}). Tunnukset ovat yhteisiä eikä muutosten tekijää tunnisteta.</footer>
     </div>
   );

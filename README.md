@@ -162,7 +162,7 @@ Clubs are matched to municipalities by Finnish or Swedish name; clubs whose `pai
 - `src/services/statisticsService.ts` — totals, municipal rankings, and membership/voting distributions.
 - `src/services/mapService.ts` — membership-scaled markers, voting-power colors, and safe popup content.
 - `src/services/{regionAnalytics,validationService,plannerDocument,historyService,persistenceService,backupService,exportService}.ts` — framework-free region planner logic and shared-storage client, covered by `tests/planner.test.mjs`.
-- `server/planner.php` — public read, session-authenticated shared planner writes, Admin password API and optimistic concurrency checks.
+- `server/planner.php` — session-authenticated shared planner reads and writes, Admin password API and optimistic concurrency checks.
 - `server/setup-auth.php` — one-time CLI-only setup for the shared Writer and Admin accounts.
 - `src/state/plannerStore.ts` — Zustand store with undo history, debounced autosave and backups.
 - `src/planner/` — region planner UI (map, editor, dashboard, comparison, scenario, backup and data views).
@@ -190,7 +190,7 @@ The supplied file does not identify its original publisher or reference date wit
 
 ### Shared region-planner access and storage
 
-The production planner is publicly readable. Editing its shared plan, backups, imports and scenario settings requires one of two shared accounts: **Writer** or **Admin**. Both can edit; only Admin can change either account's password. There are no personal accounts, email services, invitations or third-party authentication providers. Because credentials are shared, the application cannot identify which person made a change. The club dataset and the rest of the Seurakartta remain public and read-only.
+In production, the shared plan, its scenarios and backups are readable and editable only after signing in with one of two shared accounts: **Writer** or **Admin**. `GET /api/planner.php` returns `401` without such a session (and `503` before authentication has been set up), so anonymous visitors never receive plans. The public dashboard and the data-sources page therefore request the plan only for a signed-in session; signed-out visitors see a sign-in prompt in place of the scenario-based club matrix. Signing out, or changing a password, saves pending changes and then removes the plan from the page. Both can edit; only Admin can change either account's password. There are no personal accounts, email services, invitations or third-party authentication providers. Because credentials are shared, the application cannot identify which person made a change. The club dataset and the rest of the Seurakartta remain public and read-only.
 
 The PHP 8.1+ endpoint needs JSON, PHP sessions, `password_hash`/`password_verify`, `random_bytes`, file locking, and a private writable directory outside the web root. HTTPS is required for login and edits. The host must allow PHP to read and write the private directory (including any `open_basedir` restrictions). No PHP-FPM pool edits, outbound network requests or email service are required. The site should run through the host's HTTPS configuration; the endpoint does not trust forwarded-protocol or client-IP headers.
 

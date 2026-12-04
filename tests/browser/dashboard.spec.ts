@@ -1,5 +1,11 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+
+// The shared plan is readable only with a signed-in session; these tests run signed in as Writer.
+const signedInAsWriter = (route: Route, respond: () => Promise<void>) =>
+  new URL(route.request().url()).searchParams.get('action') === 'session'
+    ? route.fulfill({ json: { authReady: true, role: 'writer', csrfToken: 'test-csrf-token' } })
+    : respond();
 
 const fixture = (data: unknown[], recordCount = data.length) => ({
   metadata: { generatedAt: '2026-01-01T00:00:00Z', lastUpdatedAt: '2025-12-31T10:00:00Z', recordCount, source: 'test' },
@@ -54,9 +60,26 @@ test.beforeEach(async ({ page }) => {
     contentType: 'image/png',
     body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=', 'base64'),
   }));
-  await page.route('**/api/planner.php**', (route) => route.request().method() === 'GET'
+  await page.route('**/api/planner.php**', (route) => signedInAsWriter(route, () => route.request().method() === 'GET'
     ? route.fulfill({ json: { document: null, backups: [], revision: null } })
-    : route.fulfill({ json: { revision: 'test-revision' } }));
+    : route.fulfill({ json: { revision: 'test-revision' } })));
+});
+
+test('signed-out visitors do not load plans and see no scenario matrix', async ({ page }) => {
+  const planReads: string[] = [];
+  await page.route('**/api/planner.php**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('action') === 'session') return route.fulfill({ json: { authReady: true, role: null, csrfToken: 'anonymous' } });
+    planReads.push(url.toString());
+    return route.fulfill({ status: 401, json: { error: 'Kirjautuminen vaaditaan.' } });
+  });
+  await load(page);
+  const matrix = page.locator('#seura-matriisi');
+  await expect(matrix).toContainText('näkyy kirjautuneille käyttäjille');
+  await expect(matrix.getByRole('link', { name: 'Kirjaudu Aluesuunnitteluun' })).toHaveAttribute('href', '#/alueet');
+  await expect(matrix.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Skenaario' })).toHaveCount(0);
+  expect(planReads).toEqual([]);
 });
 
 test('club matrix sorts, filters, summarizes and adapts to mobile', async ({ page }) => {
@@ -79,7 +102,7 @@ test('club matrix sorts, filters, summarizes and adapts to mobile', async ({ pag
       },
     ],
   };
-  await page.route('**/api/planner.php**', (route) => route.fulfill({ json: { document: scenarios, backups: [], revision: 'matrix-revision' } }));
+  await page.route('**/api/planner.php**', (route) => signedInAsWriter(route, () => route.fulfill({ json: { document: scenarios, backups: [], revision: 'matrix-revision' } })));
   await page.route('**/jsondb/SFL-Kilpailut-2019-2026.json', (route) => route.fulfill({ json: [
     { 'Kilpailun nimi': 'Jyväskylä Open', Vuosi: 2024, Kunta: 'Jyväskylä' },
     { 'Kilpailun nimi': 'Kouvola Open', Vuosi: 2024, Kunta: 'Kouvola' },

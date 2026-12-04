@@ -31,6 +31,8 @@ export interface PlannerState {
   createBackup: (reason: string) => Promise<void>;
   restoreBackup: (id: string) => Promise<void>;
   flush: () => Promise<void>;
+  /** Forgets the loaded plan, for example after signing out. */
+  reset: () => void;
 }
 
 export interface PlannerStoreOptions {
@@ -46,8 +48,11 @@ export function createPlannerStore({ storage = async () => import.meta.env.PROD 
   let adapter: StorageAdapter | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let initializing: Promise<void> | null = null;
+  // Incremented by reset() so that a load still in flight cannot restore a forgotten plan.
+  let generation = 0;
 
   const store = createStore<PlannerState>()((set, get) => {
+    const setState = set;
     const persistBackups = async (backups: Snapshot[]) => {
       set({ backups });
       if (adapter) {
@@ -112,8 +117,12 @@ export function createPlannerStore({ storage = async () => import.meta.env.PROD 
       backups: [],
       init: () => {
         initializing ??= (async () => {
+          const started = generation;
+          const set = (partial: Partial<PlannerState>) => { if (started === generation) setState(partial); };
           try {
-            adapter = await storage();
+            const created = await storage();
+            if (started !== generation) return;
+            adapter = created;
             const [stored, backups] = await Promise.all([loadDocument(adapter), loadBackups(adapter)]);
             const document = normalizeDocument(stored);
             if (adapter.kind === 'Palvelin' && stored !== null && !document) throw new Error('Palvelimella oleva suunnitelma ei ole kelvollinen. Sitä ei ylikirjoitettu.');
@@ -146,6 +155,26 @@ export function createPlannerStore({ storage = async () => import.meta.env.PROD 
           }
         })();
         return initializing;
+      },
+      reset: () => {
+        generation += 1;
+        if (timer) { clearTimeout(timer); timer = null; }
+        adapter = null;
+        initializing = null;
+        set({
+          ready: false,
+          loadError: null,
+          history: createHistory(createDocument()),
+          saveStatus: 'saved',
+          lastSavedAt: null,
+          storageKind: null,
+          remoteMode: false,
+          migrationAvailable: false,
+          authRequired: false,
+          writeConflict: false,
+          saveError: null,
+          backups: [],
+        });
       },
       retryInit: async () => {
         initializing = null;

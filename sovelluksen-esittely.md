@@ -51,7 +51,7 @@ Kirjoittaja- ja Admin-tunnukset ovat yhteiskäyttöisiä rooleja, eivät henkil�
 
 1. **Aloita tilannekuvasta:** avaa julkinen seurakartta ja hae tai suodata kiinnostavia seuroja ja kuntia.
 2. **Tutki lukuja:** tarkastele jäsen- ja äänivaltatilastoja, kilpailutoimintaa, väestöä tai maakuntien välisiä eroja. Kilpailutilastoihin voi valita kaikki vuodet, yksittäisiä vuosia tai vuosivälin.
-3. **Siirry suunnitteluun tarvittaessa:** avaa Aluesuunnittelu ja tarkastele nykyistä aluejakoa. Suunnitelman katselu on julkista; muokkaamiseen tarvitaan Kirjoittaja- tai Admin-tunnus.
+3. **Siirry suunnitteluun tarvittaessa:** kirjaudu Aluesuunnitteluun Kirjoittaja- tai Admin-tunnuksella ja tarkastele nykyistä aluejakoa. Suunnitelmat, skenaariot ja varmuuskopiot näkyvät vain kirjautuneille.
 4. **Rakenna ja arvioi vaihtoehto:** muokkaa alueita, määritä kuntien sijoittuminen ja tarkista kattavuus sekä suunnitelman huomautukset. Tallenna vaihtoehdot omiksi skenaarioikseen.
 5. **Jaa tai jatkokäsittele tuloksia:** vertaile alueita. Admin voi viedä suunnitelmia ja raportteja sekä palauttaa aiemman tilanteen varmuuskopiosta. Kilpailuanalyysin CSV-vienti on julkinen.
 
@@ -63,11 +63,11 @@ Kirjoittaja- ja Admin-tunnukset ovat yhteiskäyttöisiä rooleja, eivät henkil�
 | Tilastot | Jäsenmäärät, äänivalta, jakaumat, rankingit ja kuntakohtaiset vertailut. | Kaikki kävijät |
 | Kilpailutoiminnan analyysi | Kilpailujen vuosittainen ja kunnittainen yhteenveto sekä vertailut. | Kaikki kävijät |
 | Kuntien väestöanalyysi | Vuoden 2025 väestötilastot, kuntavertailu ja suodattimet. | Kaikki kävijät |
-| Seura matriisi | Seurojen suodatettava ja järjestettävä taulukko, johon voidaan liittää skenaario- ja kilpailutietoja. | Kaikki kävijät |
-| Aluesuunnittelun kartta ja alueet | Kuntien, seurojen ja suunniteltujen alueiden yhteinen karttanäkymä sekä alueiden muokkaus. | Kaikki näkevät; Kirjoittaja ja Admin muokkaavat |
-| Aluesuunnittelun kojelauta ja vertailu | Skenaarion tunnusluvut, suunnitelman tarkistukset ja alueiden vertailu. | Kaikki näkevät; Kirjoittaja ja Admin muokkaavat |
-| Kohdistamattomat kunnat | Näyttää kunnat, jotka eivät kuulu yhteenkään käytössä olevaan alueeseen. | Kaikki näkevät; Kirjoittaja ja Admin muokkaavat |
-| Skenaariot | Vaihtoehtoisten aluesuunnitelmien hallinta. | Kaikki näkevät; muokkaamiseen Kirjoittaja tai Admin |
+| Seura matriisi | Seurojen suodatettava ja järjestettävä taulukko, johon voidaan liittää skenaario- ja kilpailutietoja. | Kirjoittaja ja Admin |
+| Aluesuunnittelun kartta ja alueet | Kuntien, seurojen ja suunniteltujen alueiden yhteinen karttanäkymä sekä alueiden muokkaus. | Kirjoittaja ja Admin |
+| Aluesuunnittelun kojelauta ja vertailu | Skenaarion tunnusluvut, suunnitelman tarkistukset ja alueiden vertailu. | Kirjoittaja ja Admin |
+| Kohdistamattomat kunnat | Näyttää kunnat, jotka eivät kuulu yhteenkään käytössä olevaan alueeseen. | Kirjoittaja ja Admin |
+| Skenaariot | Vaihtoehtoisten aluesuunnitelmien hallinta. | Kirjoittaja ja Admin |
 | Varmuuskopiot | Aiempien suunnittelutilanteiden vertailu ja palauttaminen. | Admin |
 | Tuonti ja vienti | Aluesuunnitelmien JSON-tuonti ja raporttien vienti JSON-, CSV- ja XLSX-muodoissa. | Admin |
 | Seurahallinta | Seuratietojen ja yhteystietojen ylläpito sekä rekisterin tuonti ja vienti. | Admin |
