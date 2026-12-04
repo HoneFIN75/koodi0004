@@ -22,7 +22,7 @@ function runSetup(dataDirectory, passwords = [writerPassword, writerPassword, ad
   });
 }
 
-async function startHost(t, { initialize = true, withPlan = true } = {}) {
+async function startHost(t, { initialize = true, withPlan = true, https = true } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'planner-auth-'));
   const root = join(home, 'public_html', 'site');
   const data = join(home, 'planner-data');
@@ -31,7 +31,9 @@ async function startHost(t, { initialize = true, withPlan = true } = {}) {
   await copyFile(new URL('../server/planner.php', import.meta.url), join(root, 'api', 'planner.php'));
   await copyFile(new URL('../server/setup-auth.php', import.meta.url), join(root, 'api', 'setup-auth.php'));
   const router = join(home, 'https-router.php');
-  await writeFile(router, "<?php\n$_SERVER['HTTPS'] = 'on';\n$_SERVER['SERVER_PORT'] = '443';\nreturn false;\n");
+  await writeFile(router, https
+    ? "<?php\n$_SERVER['HTTPS'] = 'on';\n$_SERVER['SERVER_PORT'] = '443';\nreturn false;\n"
+    : "<?php\nreturn false;\n");
   await writeFile(join(data, 'config.json'), JSON.stringify({ writeKey: oldKey }), { mode: 0o600 });
   if (withPlan) {
     await writeFile(join(data, 'planner.json'), JSON.stringify({ document: originalDocument, backups: [] }), { mode: 0o600 });
@@ -112,14 +114,16 @@ async function putPlan(host, { cookie = '', csrf = '', revision, document = edit
   });
 }
 
-test('public planner reads remain available before auth setup; all writes fail closed', async (t) => {
+async function getPlan(host, cookie = '') {
+  return fetch(host.url, { headers: cookie ? { Cookie: cookie } : {} });
+}
+
+test('before auth setup, planner reads and writes fail closed', async (t) => {
   const host = await startHost(t, { initialize: false });
-  const read = await fetch(host.url);
-  assert.equal(read.status, 200);
-  const state = await read.json();
-  assert.deepEqual(state.document, originalDocument);
-  assert.deepEqual(state.backups, []);
-  assert.match(state.revision, /^[a-f0-9]{64}$/);
+  const read = await getPlan(host);
+  assert.equal(read.status, 503);
+  assert.ok(!JSON.stringify(await read.json()).includes('scenarios'));
+  const state = { revision: 'a'.repeat(64) };
   const session = await getSession(host);
   assert.equal(session.data.authReady, false);
   assert.equal(session.data.role, null);
@@ -158,9 +162,24 @@ test('CLI setup uses the configured planner data directory', async (t) => {
   assert.equal(await readFile(join(home, 'planner-data', 'auth.json')).catch(() => null), null);
 });
 
+test('anonymous users cannot read plans, scenarios or backups', async (t) => {
+  const host = await startHost(t);
+  const anonymous = await getPlan(host);
+  assert.equal(anonymous.status, 401);
+  const body = await anonymous.json();
+  assert.deepEqual(Object.keys(body), ['error']);
+  // An anonymous session cookie does not grant access either.
+  const session = await getSession(host);
+  assert.equal((await getPlan(host, session.cookie)).status, 401);
+});
+
+test('plan reads require HTTPS', async (t) => {
+  const host = await startHost(t, { https: false });
+  assert.equal((await getPlan(host)).status, 400);
+});
+
 test('Writer can edit shared planner but cannot access Admin APIs', async (t) => {
   const host = await startHost(t);
-  const initial = await (await fetch(host.url)).json();
   let session = await getSession(host);
   assert.equal(session.data.authReady, true);
   const csrfFailure = await postAuth(host, 'login', session, { role: 'writer', password: writerPassword }, 'invalid');
@@ -172,12 +191,18 @@ test('Writer can edit shared planner but cannot access Admin APIs', async (t) =>
   assert.match(login.response.headers.get('set-cookie') ?? '', /HttpOnly/i);
   assert.match(login.response.headers.get('set-cookie') ?? '', /SameSite=Strict/i);
   session = { data: login.data, cookie: login.cookie };
+  const initialRead = await getPlan(host, session.cookie);
+  assert.equal(initialRead.status, 200);
+  const initial = await initialRead.json();
+  assert.deepEqual(initial.document, originalDocument);
+  assert.deepEqual(initial.backups, []);
+  assert.match(initial.revision, /^[a-f0-9]{64}$/);
 
   const noCsrf = await putPlan(host, { cookie: session.cookie, revision: initial.revision });
   assert.equal(noCsrf.status, 403);
   const writerWrite = await putPlan(host, { cookie: session.cookie, csrf: session.data.csrfToken, revision: initial.revision });
   assert.equal(writerWrite.status, 200);
-  assert.deepEqual((await (await fetch(host.url)).json()).document, editedDocument);
+  assert.deepEqual((await (await getPlan(host, session.cookie)).json()).document, editedDocument);
 
   const adminOnly = await postAuth(host, 'admin/password', session, {
     account: 'writer',
@@ -189,7 +214,6 @@ test('Writer can edit shared planner but cannot access Admin APIs', async (t) =>
 
 test('Admin changes account passwords and password updates invalidate every session', async (t) => {
   const host = await startHost(t);
-  const initial = await (await fetch(host.url)).json();
   const writerAnonymous = await getSession(host);
   const writerLogin = await postAuth(host, 'login', writerAnonymous, { role: 'writer', password: writerPassword });
   const writerSession = { data: writerLogin.data, cookie: writerLogin.cookie };
@@ -197,6 +221,7 @@ test('Admin changes account passwords and password updates invalidate every sess
   const adminLogin = await postAuth(host, 'login', adminAnonymous, { role: 'admin', password: adminPassword });
   let adminSession = { data: adminLogin.data, cookie: adminLogin.cookie };
   assert.equal(adminLogin.response.status, 200);
+  const initial = await (await getPlan(host, adminSession.cookie)).json();
   const adminWrite = await putPlan(host, {
     cookie: adminSession.cookie,
     csrf: adminSession.data.csrfToken,

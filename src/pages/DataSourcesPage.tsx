@@ -13,6 +13,7 @@ import { refreshCompetitions } from '../state/competitionStore';
 import { plannerStore } from '../state/plannerStore';
 import { useCompetitionData } from '../state/useCompetitions';
 import { usePlanner } from '../state/usePlanner';
+import { useSharedPlanAccess } from '../state/useSharedPlanAccess';
 
 const unavailable = 'Ei saatavilla';
 const numberFormat = new Intl.NumberFormat('fi-FI');
@@ -55,7 +56,7 @@ export default function DataSourcesPage() {
   const saveStatus = usePlanner((state) => state.saveStatus);
   const migrationAvailable = usePlanner((state) => state.migrationAvailable);
 
-  useEffect(() => { void plannerStore.getState().init(); }, []);
+  const planAccess = useSharedPlanAccess();
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -82,7 +83,7 @@ export default function DataSourcesPage() {
   const metadata = getDataSourceMetadata({
     ...datasets,
     competitions: index,
-    planning: ready && !loadError ? document_ : null,
+    planning: planAccess === 'allowed' && ready && !loadError ? document_ : null,
   }, populationService.municipalities.length);
   const lastUpdatedAt = latestSourceTimestamp(Object.values(metadata).map((source) => source.lastUpdatedAt));
   const summary = [
@@ -120,12 +121,12 @@ export default function DataSourcesPage() {
             <button className="clear-filters" onClick={() => void refreshCompetitions()} disabled={refreshing}>Yritä kilpailujen latausta uudelleen</button>
           </div>
         </div>}
-        {loadError && <div className="data-warning" role="alert">
+        {planAccess === 'allowed' && loadError && <div className="data-warning" role="alert">
           <div><p>Aluesuunnittelun tiedot: {loadError}</p>
             <button className="clear-filters" onClick={() => void plannerStore.getState().retryInit()}>Yritä suunnitelmien latausta uudelleen</button>
           </div>
         </div>}
-        {migrationAvailable && <p className="data-warning" role="status">Aluesuunnittelun tiedot ovat tämän selaimen suunnitelmasta. Niitä ei ole vielä siirretty yhteiseen palvelintallennukseen.</p>}
+        {planAccess === 'allowed' && migrationAvailable && <p className="data-warning" role="status">Aluesuunnittelun tiedot ovat tämän selaimen suunnitelmasta. Niitä ei ole vielä siirretty yhteiseen palvelintallennukseen.</p>}
 
         <section className="data-source-list" aria-label="Sovelluksen datalähteet">
           {dataSources.map((source) => {

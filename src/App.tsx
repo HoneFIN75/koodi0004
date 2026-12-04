@@ -27,8 +27,8 @@ import { formatCount, hasLocation } from './services/mapService';
 import { getMembershipDistribution, getMunicipalityStats, getTotals, getVotesByMembershipBand } from './services/statisticsService';
 import { VOTING_POWERS } from './services/membershipRules.ts';
 import { useCompetitionData, useCompetitionStatistics } from './state/useCompetitions.ts';
-import { plannerStore } from './state/plannerStore';
 import { usePlanner } from './state/usePlanner';
+import { useSharedPlanAccess } from './state/useSharedPlanAccess';
 
 const numberFormat = new Intl.NumberFormat('fi-FI');
 const emptyClubs: Club[] = [];
@@ -125,9 +125,7 @@ export default function App() {
   const scenarioReady = usePlanner((state) => state.ready);
   const scenarioError = usePlanner((state) => state.loadError);
 
-  useEffect(() => {
-    void plannerStore.getState().init();
-  }, []);
+  const planAccess = useSharedPlanAccess();
 
   useEffect(() => {
     try {
@@ -309,14 +307,23 @@ export default function App() {
         </div>
         {municipalities && <PopulationExplorer municipalities={municipalities.municipalities} />}
       </section>
-      <ClubMatrix
-        clubs={clubs}
-        municipalityByClub={clubMunicipalities}
-        scenarios={scenarios}
-        activeScenarioId={activeScenarioId}
-        scenarioLoading={!scenarioReady}
-        scenarioError={scenarioError}
-      />
+      {planAccess === 'allowed' ? (
+        <ClubMatrix
+          clubs={clubs}
+          municipalityByClub={clubMunicipalities}
+          scenarios={scenarios}
+          activeScenarioId={activeScenarioId}
+          scenarioLoading={!scenarioReady}
+          scenarioError={scenarioError}
+        />
+      ) : planAccess === 'denied' && (
+        <section className="club-matrix-section" id="seura-matriisi" aria-labelledby="club-matrix-title">
+          <header className="matrix-heading">
+            <div><div className="eyebrow">SEURAT YHDELLÄ SILMÄYKSELLÄ</div><h2 id="club-matrix-title">Seura matriisi</h2>
+              <p>Seura matriisi aluejakoineen näkyy kirjautuneille käyttäjille. <a href="#/alueet">Kirjaudu Aluesuunnitteluun</a> Kirjoittaja- tai Admin-tunnuksella.</p></div>
+          </header>
+        </section>
+      )}
       </>}
 
       <footer className="footer"><div className="brand-mark small"><span /></div><span>SEURAKARTTA</span><span className="footer-source">Tietolähde: seuratietokanta{database ? ` · ${database.data.length} seuraa · metadata: ${database.metadata.recordCount ?? 'ei tietoa'}` : ''}</span><a href="https://www.openstreetmap.org/copyright">Kartta © OpenStreetMap</a></footer>

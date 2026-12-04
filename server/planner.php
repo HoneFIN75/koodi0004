@@ -475,6 +475,18 @@ if ($action !== '') {
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($method === 'GET') {
+    // Plans, scenarios and their backups are internal working material:
+    // only signed-in Writer and Admin users may read them.
+    require_https();
+    $auth = read_auth($directory);
+    if (!$auth) {
+        respond(503, ['error' => 'Kirjautumista ei ole vielä alustettu palvelimelle.']);
+    }
+    begin_session($directory);
+    $role = session_role($auth);
+    if ($role !== 'writer' && $role !== 'admin') {
+        respond(401, ['error' => 'Aluesuunnitelman katselu edellyttää kirjautumista Writer- tai Admin-tunnuksella.']);
+    }
     $state = read_state($file);
     respond(200, [...$state, 'revision' => is_file($file) ? revision($state) : null]);
 }

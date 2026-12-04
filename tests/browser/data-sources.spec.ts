@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+
+// The shared plan is readable only with a signed-in session; these tests run signed in as Writer.
+const signedInAsWriter = (route: Route, respond: () => Promise<void>) =>
+  new URL(route.request().url()).searchParams.get('action') === 'session'
+    ? route.fulfill({ json: { authReady: true, role: 'writer', csrfToken: 'test-csrf-token' } })
+    : respond();
 
 const clubs = {
   metadata: { generatedAt: '2026-01-02T10:00:00Z', lastUpdatedAt: '2026-01-01T10:00:00Z', recordCount: 2, source: 'test' },
@@ -33,7 +39,7 @@ function summaryValue(page: Page, label: string) {
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/clubs.php', (route) => route.fulfill({ json: clubs }));
-  await page.route('**/api/planner.php**', (route) => route.fulfill({ json: { document: planning, backups: [], revision: 'test' } }));
+  await page.route('**/api/planner.php**', (route) => signedInAsWriter(route, () => route.fulfill({ json: { document: planning, backups: [], revision: 'test' } })));
   await page.route('**/jsondb/SFL-Kilpailut-2019-2026.json', (route) => route.fulfill({ json: competitions }));
   const geography = JSON.parse(await readFile(new URL('../../public/geo/kunnat.geojson', import.meta.url), 'utf8'));
   geography.metadata.generatedAt = '2026-01-01T00:00:00Z';
@@ -144,7 +150,7 @@ test('overview precedes sources and section shortcuts preserve route and card st
 test('unavailable sources remain unknown and independent source retries recover', async ({ page }) => {
   await page.route('**/api/clubs.php', (route) => route.fulfill({ status: 503 }));
   await page.route('**/jsondb/regions.json', (route) => route.fulfill({ status: 503 }));
-  await page.route('**/api/planner.php**', (route) => route.fulfill({ status: 503 }));
+  await page.route('**/api/planner.php**', (route) => signedInAsWriter(route, () => route.fulfill({ status: 503 })));
   await page.route('**/jsondb/SFL-Kilpailut-2019-2026.json', (route) => route.fulfill({ status: 503 }));
   await page.goto('#/datalahteet');
   await expect(page.getByRole('alert').filter({ hasText: 'Kaikkia aineistoja ei voitu ladata' })).toBeVisible();
@@ -157,7 +163,7 @@ test('unavailable sources remain unknown and independent source retries recover'
 
   await page.route('**/api/clubs.php', (route) => route.fulfill({ json: clubs }));
   await page.unroute('**/jsondb/regions.json');
-  await page.route('**/api/planner.php**', (route) => route.fulfill({ json: { document: planning, backups: [], revision: 'test' } }));
+  await page.route('**/api/planner.php**', (route) => signedInAsWriter(route, () => route.fulfill({ json: { document: planning, backups: [], revision: 'test' } })));
   await page.route('**/jsondb/SFL-Kilpailut-2019-2026.json', (route) => route.fulfill({ json: competitions }));
   await page.getByRole('button', { name: 'Yritä uudelleen', exact: true }).click();
   await page.getByRole('button', { name: 'Yritä suunnitelmien latausta uudelleen' }).click();
@@ -167,6 +173,21 @@ test('unavailable sources remain unknown and independent source retries recover'
   await expect(summaryValue(page, 'Maakuntien määrä')).toHaveText('19');
   await expect(summaryValue(page, 'Käyttäjän luomien alueiden määrä')).toHaveText('3');
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('signed-out visitors do not load plans; the region count is unavailable', async ({ page }) => {
+  const planReads: string[] = [];
+  await page.route('**/api/planner.php**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('action') === 'session') return route.fulfill({ json: { authReady: true, role: null, csrfToken: 'anonymous' } });
+    planReads.push(url.toString());
+    return route.fulfill({ status: 401, json: { error: 'Kirjautuminen vaaditaan.' } });
+  });
+  await page.goto('#/datalahteet');
+  await expect(summaryValue(page, 'Seurojen määrä')).toHaveText('2');
+  await expect(summaryValue(page, 'Käyttäjän luomien alueiden määrä')).toHaveText('Ei saatavilla');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(planReads).toEqual([]);
 });
 
 test('competition refresh updates totals and failed refresh clearly marks retained data as stale', async ({ page }) => {
@@ -183,7 +204,7 @@ test('competition refresh updates totals and failed refresh clearly marks retain
 
 test('known empty sources display zero and missing source dates are not replaced with the load time', async ({ page }) => {
   await page.route('**/api/clubs.php', (route) => route.fulfill({ json: { metadata: { recordCount: 0, source: 'test' }, data: [] } }));
-  await page.route('**/api/planner.php**', (route) => route.fulfill({ json: { document: null, backups: [], revision: null } }));
+  await page.route('**/api/planner.php**', (route) => signedInAsWriter(route, () => route.fulfill({ json: { document: null, backups: [], revision: null } })));
   await page.route('**/jsondb/SFL-Kilpailut-2019-2026.json', (route) => route.fulfill({ json: [] }));
   const geography = JSON.parse(await readFile(new URL('../../public/geo/kunnat.geojson', import.meta.url), 'utf8'));
   delete geography.metadata.generatedAt;

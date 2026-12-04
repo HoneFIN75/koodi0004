@@ -24,7 +24,11 @@ test.beforeEach(async ({ page }) => {
       role = null;
       return route.fulfill({ json: { role, csrfToken: 'test-csrf-token' } });
     }
-    if (request.method() === 'GET') return route.fulfill({ json: sharedState });
+    if (request.method() === 'GET') {
+      // Mirrors the server: plans are readable only after signing in.
+      if (!role) return route.fulfill({ status: 401, json: { error: 'Kirjautuminen vaaditaan.' } });
+      return route.fulfill({ json: sharedState });
+    }
     const headers = route.request().headers();
     if (!role) return route.fulfill({ status: 401, json: { error: 'Kirjautuminen vaaditaan.' } });
     if (headers['x-csrf-token'] !== 'test-csrf-token') return route.fulfill({ status: 403, json: { error: 'CSRF-tarkistus epäonnistui.' } });
@@ -430,19 +434,32 @@ test('creates a region, analyses it, undoes, redoes and restores after reload', 
   await expect(page.locator('.region-row').filter({ hasText: 'Ahvenanmaa ja Turku' })).toContainText('2 kuntaa');
 });
 
-test('public users can browse but cannot edit until signing in', async ({ page }) => {
+test('signed-out users see no plan until signing in, and signing out forgets it', async ({ page }) => {
+  const planReads: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && /\/api\/planner\.php$/.test(new URL(request.url()).pathname) && !new URL(request.url()).search) planReads.push(request.url());
+  });
   await page.route('**/api/planner.php?action=session', async (route) => route.fulfill({
     json: { authReady: true, role: null, csrfToken: 'anonymous-csrf-token' },
   }));
   await page.goto('/koodi0004/#/alueet');
   await expect(page.getByRole('heading', { name: 'ALUESUUNNITTELU' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aluesuunnittelu edellyttää kirjautumista' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Uusi alue' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Skenaario' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Aluesuunnittelun näkymät' })).toHaveCount(0);
+  expect(planReads).toEqual([]);
   await expect(page.getByRole('button', { name: 'Kirjaudu', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Kirjaudu', exact: true }).click();
   await page.getByLabel('Tunnus').selectOption('writer');
   await page.getByLabel('Salasana').fill('test-writer-password');
   await page.getByRole('button', { name: 'Kirjaudu', exact: true }).last().click();
   await expect(page.getByRole('button', { name: 'Uusi alue' })).toBeVisible();
+  expect(planReads.length).toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: /Kirjaudu ulos/ }).click();
+  await expect(page.getByRole('heading', { name: 'Aluesuunnittelu edellyttää kirjautumista' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Skenaario' })).toHaveCount(0);
 });
 
 test('expired login does not open a login panel or show a login-required banner', async ({ page }) => {
