@@ -1,7 +1,14 @@
 name: Deploy to Production
 
+# Production is deployed only after the "Validate dashboard" workflow has
+# passed for a push to main. A manual run deploys the selected ref without
+# that gate and is intended for re-deploying an already validated commit.
 on:
-  push:
+  workflow_run:
+    workflows:
+      - Validate dashboard
+    types:
+      - completed
     branches:
       - main
   workflow_dispatch:
@@ -16,6 +23,10 @@ concurrency:
 jobs:
   deploy:
     name: Deploy Website
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
 
     environment:
@@ -29,6 +40,9 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          # Deploy exactly the commit that passed validation, not a newer main.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
