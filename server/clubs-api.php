@@ -43,9 +43,19 @@ function clubs_last_updated_at(array $store, string $file): ?string
     return $modifiedAt === false ? null : gmdate('c', $modifiedAt);
 }
 
+// Text limits count Unicode characters, matching the Admin form, so that
+// names with Finnish letters are not rejected before the visible limit.
+function clubs_char_length(string $value): int
+{
+    return (int)preg_match_all('/./su', $value);
+}
+
 function clubs_text(mixed $value, int $maxLength, bool $required = false): bool
 {
-    if (!is_string($value) || strlen($value) > $maxLength || preg_match('//u', $value) !== 1) {
+    // The byte check rejects oversized input before counting characters;
+    // a UTF-8 character is at most four bytes.
+    if (!is_string($value) || strlen($value) > $maxLength * 4 || preg_match('//u', $value) !== 1
+        || clubs_char_length($value) > $maxLength) {
         return false;
     }
     $value = trim($value);
@@ -131,7 +141,7 @@ function clubs_valid_record(mixed $club): bool
     foreach ($details as $key => $value) {
         $validString = is_string($value) && clubs_text($value, 2000);
         $validNumber = (is_int($value) || is_float($value)) && (!is_float($value) || is_finite($value));
-        if (!is_string($key) || $key === '' || strlen($key) > 100
+        if (!is_string($key) || $key === '' || preg_match('//u', $key) !== 1 || clubs_char_length($key) > 100
             || (!$validString && !$validNumber)) {
             return false;
         }

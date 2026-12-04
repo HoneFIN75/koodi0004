@@ -38,11 +38,11 @@ Tiedosto on UTF-8-koodattua JSONia. Juuren rakenne:
 }
 ```
 
-Jokaisessa seuratietueessa ovat yllä olevat kentät. `id` on pysyvä, uniikki 1–100 ASCII-merkin tunniste, joka sisältää vain kirjaimia, numeroita, alaviivoja ja yhdysmerkkejä. Tuonti säilyttää tunnisteen. Seuran nimi ja paikkakunta ovat pakollisia, enintään 200 UTF-8-tavua. Koordinaatit ovat numero tai `null`; leveysasteen rajat ovat -90–90 ja pituusasteen -180–180. Jäsenmäärä on ei-negatiivinen kokonaisluku tai `null`.
+Jokaisessa seuratietueessa ovat yllä olevat kentät. `id` on pysyvä, uniikki 1–100 ASCII-merkin tunniste, joka sisältää vain kirjaimia, numeroita, alaviivoja ja yhdysmerkkejä. Tuonti säilyttää tunnisteen. Seuran nimi ja paikkakunta ovat pakollisia, enintään 200 merkkiä. Kaikki tekstirajat lasketaan Unicode-merkkeinä, joten esimerkiksi ä ja ö ovat yksi merkki. Koordinaatit ovat numero tai `null`; leveysasteen rajat ovat -90–90 ja pituusasteen -180–180. Jäsenmäärä on ei-negatiivinen kokonaisluku tai `null`.
 
 `aanimaara` on mukana yhteensopivuutta varten, mutta tuonnissa sovellus laskee sen aina jäsenmäärästä. Ristiriitainen arvo korjataan ja siitä näytetään huomautus. Äänimäärän säännöt ovat: 0 jäsentä = 0 ääntä, 1–99 = 10, 100–299 = 15, 300–499 = 20 ja vähintään 500 = 25. Puuttuvalle jäsenmäärälle äänivalta on `null`.
 
-`contact` sisältää kaikki yllä luetellut kentät. Tekstiarvot voivat olla tyhjiä. Sähköposti validoidaan; verkkosivun ja sosiaalisen median osoitteiden tulee olla kelvollisia HTTP(S)-URL-osoitteita. `public` määrittää, saako julkinen seurarajapinta näyttää yhteystiedot. `details` säilyttää tulevat tai sovelluskohtaiset lisätiedot; sen enimmäiskoko on 100 avain-arvo-paria, arvot ovat enintään 2000 merkin merkkijonoja tai äärellisiä numeroita. Arkistointi on boolean.
+`contact` sisältää kaikki yllä luetellut kentät. Tekstiarvot voivat olla tyhjiä. Sähköposti validoidaan; verkkosivun ja sosiaalisen median osoitteiden tulee olla kelvollisia HTTP(S)-URL-osoitteita. `public` määrittää, saako julkinen seurarajapinta näyttää yhteystiedot. `details` säilyttää tulevat tai sovelluskohtaiset lisätiedot; sen enimmäiskoko on 100 avain-arvo-paria, avaimet ovat enintään 100 merkkiä, arvot ovat enintään 2000 merkin merkkijonoja tai äärellisiä numeroita. Arkistointi on boolean.
 
 Tiedoston suurin sallittu koko on 10 MiB ja seuratietueiden enimmäismäärä 10 000. Tuntematon tiedostomuoto, versio, kenttä, virheellinen tietue tai toistuva ID hylkää koko tiedoston ennen tallennusta. Tuonnissa ei tallenneta osittaisia tuloksia.
 
