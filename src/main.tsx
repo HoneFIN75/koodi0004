@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './styles.css';
 import { startCompetitionRefresh } from './state/competitionStore';
 
@@ -27,11 +28,15 @@ function Root() {
     const title = route === 'planner' ? 'Aluesuunnittelu' : route === 'dataSources' ? 'Sovellus ja datalähteet' : 'Seurakartta';
     document.title = `${title} — Suomen frisbeegolfseurat`;
   }, [route]);
-  if (route === 'dashboard') return <App />;
+  // Keyed by route so that moving to another view clears a previous error.
   return (
-    <Suspense fallback={<div className="loading-state" role="status"><span className="loading-spinner" />{route === 'planner' ? 'Ladataan aluesuunnittelua…' : 'Ladataan sovelluksen esittelyä ja datalähteitä…'}</div>}>
-      {route === 'planner' ? <PlannerApp /> : <DataSourcesPage />}
-    </Suspense>
+    <ErrorBoundary key={route}>
+      {route === 'dashboard' ? <App /> : (
+        <Suspense fallback={<div className="loading-state" role="status"><span className="loading-spinner" />{route === 'planner' ? 'Ladataan aluesuunnittelua…' : 'Ladataan sovelluksen esittelyä ja datalähteitä…'}</div>}>
+          {route === 'planner' ? <PlannerApp /> : <DataSourcesPage />}
+        </Suspense>
+      )}
+    </ErrorBoundary>
   );
 }
 
