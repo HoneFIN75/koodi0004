@@ -1,12 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
+const THEME_KEY = 'seurakartta-theme';
+
 export function SiteHeader({ page = 'dashboard' }: { page?: 'dashboard' | 'dataSources' }) {
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('seurakartta-theme') !== 'light');
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_KEY) !== 'light';
+    } catch {
+      return true;
+    }
+  });
 
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
-    localStorage.setItem('seurakartta-theme', darkMode ? 'dark' : 'light');
+    try {
+      localStorage.setItem(THEME_KEY, darkMode ? 'dark' : 'light');
+    } catch {
+      // The theme still applies for this page view if browser storage is unavailable.
+    }
   }, [darkMode]);
 
   const onDashboard = page === 'dashboard';
