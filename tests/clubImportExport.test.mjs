@@ -60,6 +60,14 @@ test('parser rejects unsupported versions, duplicate IDs, unsafe URLs, and malfo
   assert.throws(() => parseClubFile(file([club({ surprise: 'unknown' })])), /tuntemattomat kentät/);
 });
 
+test('import limits count characters like the server', () => {
+  const atLimit = club({ seura: 'ä'.repeat(200), details: { ['ö'.repeat(100)]: 'å'.repeat(2000) } });
+  assert.equal(parseClubFile(file([atLimit])).clubs[0].seura, 'ä'.repeat(200));
+  assert.throws(() => parseClubFile(file([club({ seura: 'ä'.repeat(201) })])), /ylittää 200 merkkiä/);
+  assert.throws(() => parseClubFile(file([club({ details: { ['ö'.repeat(101)]: 'x' } })])), /details/);
+  assert.throws(() => parseClubFile(file([club({ details: { key: 'å'.repeat(2001) } })])), /details/);
+});
+
 test('merge updates and adds by ID, preserves missing current clubs, and reports state transitions', () => {
   const current = [
     club(),

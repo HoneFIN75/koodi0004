@@ -58,8 +58,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// Limits count Unicode characters (code points), the same unit as the server.
+export function characterLength(value: string): number {
+  return [...value].length;
+}
+
 function validText(value: unknown, maximum: number, required = false): value is string {
-  return typeof value === 'string' && new TextEncoder().encode(value).length <= maximum && (!required || value.trim() !== '');
+  return typeof value === 'string' && characterLength(value) <= maximum && (!required || value.trim() !== '');
 }
 
 function validUrl(value: string): boolean {
@@ -145,9 +150,9 @@ function validateRecord(value: unknown, index: number, errors: string[], warning
     errors.push(`${label}: details tulee olla enintään 100 avain-arvo-parin objekti.`);
   } else {
     for (const [key, detail] of Object.entries(details)) {
-      const validDetail = (typeof detail === 'string' && detail.length <= 2000)
+      const validDetail = (typeof detail === 'string' && characterLength(detail) <= 2000)
         || (typeof detail === 'number' && Number.isFinite(detail));
-      if (!key || new TextEncoder().encode(key).length > 100 || !validDetail) errors.push(`${label}: details.${key || '(tyhjä avain)'} ei ole kelvollinen skalaariarvo.`);
+      if (!key || characterLength(key) > 100 || !validDetail) errors.push(`${label}: details.${key || '(tyhjä avain)'} ei ole kelvollinen skalaariarvo.`);
     }
   }
 

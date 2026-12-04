@@ -234,6 +234,32 @@ test('only Admin can save with CSRF and a matching revision; writes are atomic',
   assert.equal(JSON.parse(await readFile(join(host.data, 'clubs.json'), 'utf8')).data[0].seura, 'Päivitetty seura ry');
 });
 
+test('text limits count characters, so Finnish letters do not shorten the limit', async (t) => {
+  const host = await startHost(t);
+  const admin = await login(host, 'admin', adminPassword);
+  const revision = (await (await fetch(`${host.clubsUrl}?view=admin`, { headers: { Cookie: admin.cookie } })).json()).revision;
+
+  // 200 characters but 400 bytes in UTF-8: accepted.
+  const atLimit = structuredClone(initialStore);
+  atLimit.data[0].seura = 'ä'.repeat(200);
+  atLimit.data[0].details = { ['ö'.repeat(100)]: 'å'.repeat(2000) };
+  const saved = await putClubs(host, admin, atLimit, revision);
+  assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
+
+  // One character over the limit: rejected, store unchanged.
+  for (const mutate of [
+    (store) => { store.data[0].seura = 'ä'.repeat(201); },
+    (store) => { store.data[0].details = { ['ö'.repeat(101)]: 'x' }; },
+    (store) => { store.data[0].details = { key: 'å'.repeat(2001) }; },
+  ]) {
+    const overLimit = structuredClone(atLimit);
+    mutate(overLimit);
+    const rejected = await putClubs(host, admin, overLimit, saved.data.revision);
+    assert.equal(rejected.response.status, 400);
+  }
+  assert.equal(JSON.parse(await readFile(join(host.data, 'clubs.json'), 'utf8')).data[0].seura, 'ä'.repeat(200));
+});
+
 test('public metadata separates request time from persisted club update time', async (t) => {
   const host = await startHost(t);
   const storePath = join(host.data, 'clubs.json');
