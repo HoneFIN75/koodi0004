@@ -72,6 +72,14 @@ npm run preview
 
 The build uses relative asset and database URLs (`base: './'`), so the production bundle works both at a domain root and under a subdirectory such as `https://example.com/koodi0004/`. Deploy the complete contents of `dist/`—`index.html`, `assets/`, and `jsondb/`—to the web server's matching document root. The filesystem destination in `DEPLOY_PATH` must be the same directory that the `/koodi0004/` web URL serves.
 
+Static checks use [Biome](https://biomejs.dev/) (`biome.json`). ESLint's TypeScript support does not yet accept the TypeScript 7 compiler used here. Run:
+
+```sh
+npm run lint
+```
+
+Rules that the existing code still violates are set to warnings so that CI fails only on new errors; each warning-level rule in `biome.json` is backlog to fix and then raise back to an error. Formatting is not enforced yet.
+
 Service and data-validation tests use Node.js 22.18+ (native TypeScript stripping), without additional test dependencies:
 
 ```sh

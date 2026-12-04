@@ -22,6 +22,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: php -l server/planner.php
       - run: php -l server/clubs.php
       - run: php -l server/clubs-api.php
